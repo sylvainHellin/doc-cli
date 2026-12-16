@@ -28,6 +28,7 @@ Apache-2.0 weights for printed Latin-script pages, without handwriting or math.
 
 from __future__ import annotations
 
+from ..config import INDRA_VARIANTS
 from .base import EngineUnavailable, OcrEngine, OcrResult
 
 
@@ -40,6 +41,12 @@ class IndraEngine(OcrEngine):
         self._converter = None
 
     def check(self) -> None:
+        variant = self.config.indra_variant or "default"
+        if variant not in INDRA_VARIANTS:
+            raise ValueError(
+                f"unknown indra_variant in config: {variant} "
+                f"(expected one of {', '.join(INDRA_VARIANTS)})"
+            )
         try:
             import indra_ocr  # noqa: F401
         except ImportError as exc:

@@ -23,6 +23,10 @@ def config_path() -> Path:
     return root / "doc" / "config.json"
 
 
+# Indra model sets: "default" (Indra OCR) or "tiny" (Indra Tiny, indra-ocr >= 1.3).
+INDRA_VARIANTS = ("default", "tiny")
+
+
 @dataclass
 class Config:
     # Engine selection: rapidocr | glm | gemini | mistral | indra | auto

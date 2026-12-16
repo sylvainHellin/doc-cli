@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 from . import __version__
-from .config import CLOUD_KEY_NAMES, Config, set_cloud_key
+from .config import CLOUD_KEY_NAMES, INDRA_VARIANTS, Config, set_cloud_key
 from .engines import EngineUnavailable
 from .engines.base import ENGINE_NAMES, resolve_engine_name
 from .output import OutputError, emit
@@ -26,9 +26,6 @@ def _add_engine_flag(sp: argparse.ArgumentParser) -> None:
             "indra only when named)"
         ),
     )
-
-
-INDRA_VARIANTS = ("default", "tiny")
 
 
 def _add_variant_flag(sp: argparse.ArgumentParser) -> None:

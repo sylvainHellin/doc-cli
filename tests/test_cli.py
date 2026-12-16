@@ -178,3 +178,17 @@ def test_variant_accepted_when_auto_resolves_to_indra(cli_env, tmp_path, monkeyp
     rc = main(["ocr", "a.png", "--variant", "tiny", "-o", str(tmp_path / "o.md")])
     assert rc == 0
     assert cli_env["configs"][0].indra_variant == "tiny"
+
+
+def test_unknown_indra_variant_in_config_exits_2(tmp_path, monkeypatch, capsys):
+    """A misspelled indra_variant in the config is a config error, not an indra-ocr version problem."""
+    from PIL import Image
+
+    cfg = tmp_path / "config.json"
+    cfg.write_text('{"indra_variant": "Tiny"}', encoding="utf-8")
+    monkeypatch.setenv("DOC_CONFIG", str(cfg))
+    image = tmp_path / "a.png"
+    Image.new("RGB", (40, 20), "white").save(image)
+    rc = main(["ocr", str(image), "--engine", "indra", "-o", str(tmp_path / "o.md")])
+    assert rc == 2
+    assert "unknown indra_variant in config: Tiny" in capsys.readouterr().err
