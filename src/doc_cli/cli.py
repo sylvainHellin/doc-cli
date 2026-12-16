@@ -9,7 +9,7 @@ from pathlib import Path
 from . import __version__
 from .config import CLOUD_KEY_NAMES, Config, set_cloud_key
 from .engines import EngineUnavailable
-from .engines.base import ENGINE_NAMES
+from .engines.base import ENGINE_NAMES, resolve_engine_name
 from .output import OutputError, emit
 
 ENGINE_CHOICES = ("auto", *ENGINE_NAMES)
@@ -26,6 +26,30 @@ def _add_engine_flag(sp: argparse.ArgumentParser) -> None:
             "indra only when named)"
         ),
     )
+
+
+INDRA_VARIANTS = ("default", "tiny")
+
+
+def _add_variant_flag(sp: argparse.ArgumentParser) -> None:
+    sp.add_argument(
+        "--variant",
+        choices=INDRA_VARIANTS,
+        help=(
+            "Indra model set, with --engine indra only (tiny: Indra Tiny, 975 KB of "
+            "Apache-2.0 weights, printed Latin-script pages; needs indra-ocr >= 1.3)"
+        ),
+    )
+
+
+def _apply_variant(args, config: Config) -> None:
+    """Copy --variant into the config; reject it when the engine is not indra."""
+    if getattr(args, "variant", None) is None:
+        return
+    resolved = resolve_engine_name(args.engine, config)
+    if resolved != "indra":
+        raise ValueError(f"--variant applies to --engine indra only, not {resolved}")
+    config.indra_variant = args.variant
 
 
 def _add_output_flag(sp: argparse.ArgumentParser) -> None:
@@ -49,6 +73,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_parse = sub.add_parser("parse", help="full pipeline: office/pdf/image -> markdown")
     p_parse.add_argument("file")
     _add_engine_flag(p_parse)
+    _add_variant_flag(p_parse)
     _add_output_flag(p_parse)
 
     p_inspect = sub.add_parser("inspect", help="pdf-inspector classification report")
@@ -57,6 +82,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_ocr = sub.add_parser("ocr", help="force the OCR path over a file or image")
     p_ocr.add_argument("file", nargs="+")
     _add_engine_flag(p_ocr)
+    _add_variant_flag(p_ocr)
     _add_output_flag(p_ocr)
 
     p_serve = sub.add_parser("serve", help="run the OCR HTTP server")
@@ -159,6 +185,7 @@ def main(argv: list[str] | None = None) -> int:
         "config": cmd_config,
     }
     try:
+        _apply_variant(args, config)
         return handlers[args.command](args, config)
     except EngineUnavailable as exc:
         print(f"engine unavailable: {exc}", file=sys.stderr)

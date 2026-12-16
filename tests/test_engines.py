@@ -320,3 +320,45 @@ def test_indra_model_error_is_unavailable(monkeypatch):
     monkeypatch.setattr(indra_ocr, "load", boom)
     with pytest.raises(EngineUnavailable, match="no network"):
         IndraEngine(Config()).ocr([_png()])
+
+
+def test_indra_tiny_variant_load(monkeypatch):
+    """indra_variant "tiny" loads Indra Tiny (Apache-2.0 weights) with the same options."""
+    indra_ocr = pytest.importorskip("indra_ocr")
+    from doc_cli.engines.indra_engine import IndraEngine
+
+    calls = []
+
+    def fake_load(**kwargs):
+        calls.append(kwargs)
+        return _FakeConverter([_FakePage("x")])
+
+    monkeypatch.setattr(indra_ocr, "load", fake_load)
+    IndraEngine(Config(indra_threads=2, indra_variant="tiny")).ocr([_png()])
+    assert calls == [{"threads": 2, "mode": "ocr", "furniture": True, "variant": "tiny"}]
+
+
+def test_indra_tiny_needs_indra_1_3(monkeypatch):
+    """An indra-ocr without variants (before 1.3) reports the tiny variant as unavailable."""
+    indra_ocr = pytest.importorskip("indra_ocr")
+    from doc_cli.engines.indra_engine import IndraEngine
+
+    def old_load(threads=4, mode="auto", furniture=False):
+        return _FakeConverter([_FakePage("x")])
+
+    monkeypatch.setattr(indra_ocr, "load", old_load)
+    with pytest.raises(EngineUnavailable, match="1.3"):
+        IndraEngine(Config(indra_variant="tiny")).ocr([_png()])
+
+
+def test_indra_tiny_unrelated_type_error_propagates(monkeypatch):
+    """A TypeError that is not about the variant keyword is not reported as a version problem."""
+    indra_ocr = pytest.importorskip("indra_ocr")
+    from doc_cli.engines.indra_engine import IndraEngine
+
+    def broken_load(threads=4, mode="auto", furniture=False, variant="default"):
+        raise TypeError("unsupported operand type(s) for +: 'int' and 'str'")
+
+    monkeypatch.setattr(indra_ocr, "load", broken_load)
+    with pytest.raises(TypeError, match="unsupported operand"):
+        IndraEngine(Config(indra_variant="tiny")).ocr([_png()])

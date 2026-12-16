@@ -43,7 +43,7 @@ An engine that cannot run in the current environment raises `EngineUnavailable` 
 | `gemini` | Cloud, free-tier fallback | `gemini-3.5-flash-lite` | Markdown |
 | `rapidocr` | Local, CPU, offline fallback on Linux | RapidOCR-ONNX v3.9.x (PP-OCRv6) | Plain text lines assembled in reading order (no invented Markdown structure) |
 | `glm` | Local, offline fallback on macOS arm64 (mlx-vlm) or Linux (Ollama HTTP) | GLM-OCR 0.9B (MIT) | Markdown |
-| `indra` | Local, CPU, opt-in only (`[indra]` extra) | Indra OCR 1.1.x (datalab-to/indra-ocr); code Apache-2.0, weights OpenRAIL-M (modified): free for research and for companies under 20M USD revenue and funding, not for products competing with Datalab | Markdown with HTML tables |
+| `indra` | Local, CPU, opt-in only (`[indra]` extra) | Indra OCR 1.1.x (datalab-to/indra-ocr); code Apache-2.0, weights OpenRAIL-M (modified): free for research and for companies under 20M USD revenue and funding, not for products competing with Datalab; `--variant tiny` loads Indra Tiny instead (datalab-to/indra-tiny, indra-ocr 1.3 or later, 975 KB of Apache-2.0 weights, printed Latin-script pages only) | Markdown with HTML tables |
 
 RapidOCR is the fast classical path: sub-second per page on CPU, strong on plain text, no tables or math.
 GLM-OCR is a small document VLM: higher-quality Markdown with tables and formulas, but slow on a CPU-only server, so on Linux it is opt-in and reached through an Ollama server you run yourself.
@@ -51,6 +51,7 @@ Indra is a 1M-parameter line recognizer with a layout and reading-order model: o
 In a benchmark of 18 pages on 2026-10-19 (8-core Ryzen 7 CPU, scripts in `bench/`), Indra reached a word F1 of 0.91 against Mistral on German pages (rapidocr 0.94, GLM-OCR 0.96) and 5.1 pages/s in an 8-core batch, against about 2 s per page for rapidocr and 2.5 s for Mistral.
 It kept price tables one row per position with every amount right, but merged EUR/Ct columns on a degraded tax scan, lost a handwritten total, over-tabled form-like blocks, and rotated a mixed-orientation photo by 270 degrees.
 Indra 1.1.2 (2026-10-26 re-run on the same pages, results in `bench/results/20261026-indra112/`) adds handwriting, 80+ scan languages and any-angle pages: German typed pages went from 0.910 to 0.918 word F1, a page with handwriting from 0.73 to 0.79 and the French carte grise front from 0.85 to 0.94, at the same batch speed.
+Indra Tiny (indra-ocr 1.3.1, 2026-12-16 run through `--engine indra --variant tiny` on the same 18 pages, results in `bench/results/20261216-indra-tiny/`) nearly matches 1.1.2 on German typed pages (0.910 word F1 against 0.918, rapidocr 0.941) at the same speed (3.5 pages/s page by page on 8 threads) and loads in 0.6 s instead of 1.8 s; it reads the French carte grise front (0.81 against 0.94) and the receipt (0.84 against 0.93) worse, and puts more header and total blocks into tables.
 No engine read a CAD floor plan: Indra returned empty tables, rapidocr only the title, and Mistral invented a title block.
 doc-cli calls it only on the pages pdf-inspector flags for OCR, keeps page headers and footers (Indra drops them by default, letterheads included), and leaves Indra's orientation model off because it turned an upright mixed-orientation page by 270 degrees (1.1.2 still does, and also flips an upright floor plan by 180); set `"indra_auto_rotate": true` for scans that arrive sideways.
 No model weights are downloaded during install; RapidOCR and Indra fetch their ONNX models on first use (Indra from Hugging Face, or from `INDRA_OCR_MODEL_DIR`), and the GLM backends require a server or the `mlx` extra you set up separately.
@@ -68,6 +69,7 @@ doc parse file.pdf --engine rapidocr|glm|gemini|mistral|indra|auto
 3. The local engine for the platform otherwise: `rapidocr` on Linux, `glm` on macOS.
 
 `auto` never picks `indra`; it runs only when named with `--engine indra` or `"default_engine": "indra"`.
+`--variant tiny` (or `"indra_variant": "tiny"`) switches `indra` to Indra Tiny, the one Indra model set with open weights; it needs indra-ocr 1.3 or later, while the lock still pins 1.1.2 (`uv sync --extra indra --upgrade-package indra-ocr`).
 
 An explicit `--engine` always wins, and a `default_engine` in the config file overrides the `auto` order.
 So `--engine rapidocr` or `"default_engine": "rapidocr"` pins the local engine regardless of which keys are set.
@@ -146,6 +148,7 @@ A cloud key may also live here (see Cloud keys above), written by `doc config se
   "mlx_model": "mlx-community/GLM-OCR-bf16",
   "indra_threads": 0,
   "indra_auto_rotate": false,
+  "indra_variant": "default",
   "spill_threshold": 30000
 }
 ```

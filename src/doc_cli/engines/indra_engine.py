@@ -20,6 +20,10 @@ by huggingface_hub; ``INDRA_OCR_MODEL_DIR`` points at a local copy instead.
 The code is Apache-2.0, the weights are OpenRAIL-M (modified): free for research
 and for companies under 20M USD revenue and funding, not for products that
 compete with Datalab.
+
+``indra_variant = "tiny"`` (``--variant tiny``) loads Indra Tiny instead
+(datalab-to/indra-tiny, indra-ocr 1.3 or later): six ONNX models with 975 KB of
+Apache-2.0 weights for printed Latin-script pages, without handwriting or math.
 """
 
 from __future__ import annotations
@@ -59,10 +63,19 @@ class IndraEngine(OcrEngine):
             import indra_ocr
             from indra_ocr import ModelError
 
+            options = {"threads": self._threads(), "mode": "ocr", "furniture": True}
+            variant = self.config.indra_variant or "default"
+            if variant != "default":
+                options["variant"] = variant
             try:
-                self._converter = indra_ocr.load(
-                    threads=self._threads(), mode="ocr", furniture=True
-                )
+                self._converter = indra_ocr.load(**options)
+            except TypeError as exc:
+                if "variant" not in options or "variant" not in str(exc):
+                    raise
+                raise EngineUnavailable(
+                    f"the Indra {variant} variant needs indra-ocr 1.3 or later "
+                    "(uv sync --extra indra --upgrade-package indra-ocr)"
+                ) from exc
             except (ModelError, FileNotFoundError) as exc:
                 raise EngineUnavailable(f"Indra OCR models unavailable: {exc}") from exc
         return self._converter

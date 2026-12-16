@@ -19,14 +19,16 @@ BIG = "x" * 40_000
 def cli_env(monkeypatch, tmp_path):
     """Default config and a stubbed pipeline; returns a setter for the fake Markdown."""
     monkeypatch.setenv("DOC_CONFIG", str(tmp_path / "missing-config.json"))
-    state = {"text": BIG, "calls": []}
+    state = {"text": BIG, "calls": [], "configs": []}
 
     def fake_parse(file, engine, config):
         state["calls"].append(("parse", file))
+        state["configs"].append(config)
         return {"markdown": state["text"], "engine": "fake"}
 
     def fake_ocr_files(files, engine, config):
         state["calls"].append(("ocr", [str(f) for f in files]))
+        state["configs"].append(config)
         return {"markdown": state["text"], "engine": "fake"}
 
     monkeypatch.setattr(doc_cli.pipeline, "parse", fake_parse)
@@ -137,3 +139,42 @@ def test_inspect_rejects_output_flag(cli_env, tmp_path):
     with pytest.raises(SystemExit) as exc:
         main(["inspect", "x.pdf", "-o", str(tmp_path / "out.md")])
     assert exc.value.code == 2
+
+
+def test_variant_flag_sets_indra_variant(cli_env, tmp_path):
+    for command in (["ocr", "a.png"], ["parse", "x.pdf"]):
+        rc = main([*command, "--engine", "indra", "--variant", "tiny", "-o", str(tmp_path / "o.md")])
+        assert rc == 0
+    assert [c.indra_variant for c in cli_env["configs"]] == ["tiny", "tiny"]
+
+
+def test_without_variant_flag_indra_variant_is_default(cli_env, tmp_path):
+    rc = main(["ocr", "a.png", "--engine", "indra", "-o", str(tmp_path / "o.md")])
+    assert rc == 0
+    assert cli_env["configs"][0].indra_variant == "default"
+
+
+def test_variant_rejected_for_other_named_engine(cli_env, tmp_path, capsys):
+    rc = main(["ocr", "a.png", "--engine", "rapidocr", "--variant", "tiny"])
+    assert rc == 2
+    assert "--variant" in capsys.readouterr().err
+    assert cli_env["calls"] == []
+
+
+def test_variant_rejected_when_auto_resolves_elsewhere(cli_env, tmp_path, capsys, monkeypatch):
+    """--variant with the default auto engine must not be ignored silently."""
+    monkeypatch.delenv("MISTRAL_API_KEY", raising=False)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    rc = main(["ocr", "a.png", "--variant", "tiny", "-o", str(tmp_path / "o.md")])
+    assert rc == 2
+    assert "--variant" in capsys.readouterr().err
+    assert cli_env["calls"] == []
+
+
+def test_variant_accepted_when_auto_resolves_to_indra(cli_env, tmp_path, monkeypatch):
+    cfg = tmp_path / "config.json"
+    cfg.write_text('{"default_engine": "indra"}', encoding="utf-8")
+    monkeypatch.setenv("DOC_CONFIG", str(cfg))
+    rc = main(["ocr", "a.png", "--variant", "tiny", "-o", str(tmp_path / "o.md")])
+    assert rc == 0
+    assert cli_env["configs"][0].indra_variant == "tiny"
